@@ -1,0 +1,384 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#fff5dc">
+<title>Kids Drawing Studio</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#fff5dc;color:#453b58;
+ font-family:"Trebuchet MS",Arial,sans-serif;
+ touch-action:pan-y;
+}
+header{
+ text-align:center;padding:12px 8px;
+ background:#ffcf70;
+ border-bottom:4px solid #f6ad48;
+}
+h1{margin:0;font-size:27px;color:#7146a3}
+header p{margin:5px;font-size:13px}
+.app{max-width:1000px;margin:auto;padding:12px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+button,select{
+ border:0;border-radius:13px;padding:11px;
+ font-size:15px;font-weight:bold;cursor:pointer;
+}
+button{background:#eee4ff;color:#594080}
+button.active{background:#8c64d9;color:white}
+button:active{transform:scale(.96)}
+.tabs button{flex:1}
+.toolbar{
+ display:flex;flex-wrap:wrap;gap:7px;
+ background:white;border-radius:16px;padding:10px;
+ margin-bottom:10px;align-items:center;
+}
+.colors{display:flex;gap:7px;flex-wrap:wrap}
+.swatch{
+ width:30px;height:30px;border-radius:50%;
+ border:3px solid white;box-shadow:0 0 0 1px #ddd;
+ padding:0;
+}
+.swatch.active{outline:3px solid #8c64d9}
+.workspace{
+ position:relative;background:white;
+ border:5px solid #f6ce83;border-radius:18px;
+ overflow:hidden;box-shadow:0 4px 12px #0001;
+}
+canvas{display:block;width:100%;height:auto;touch-action:none}
+#guide{position:absolute;inset:0;pointer-events:none}
+#draw{position:relative;z-index:2}
+.tools{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+.tools button{flex:1;min-width:75px}
+h3{margin:12px 0 7px;color:#7954ac}
+.samples,.stickers{
+ display:grid;grid-template-columns:repeat(5,1fr);gap:8px;
+}
+.sample,.sticker{
+ background:white;border:2px solid #eee0ff;
+ border-radius:13px;text-align:center;padding:7px;
+ font-size:25px;min-height:65px;
+}
+.sample small{display:block;font-size:11px}
+input[type=range]{width:110px;accent-color:#9066d7}
+#message{text-align:center;min-height:24px;color:#6d55a1;font-weight:bold}
+footer{text-align:center;font-size:12px;padding:18px;color:#887c9c}
+@media(max-width:500px){
+ .samples,.stickers{grid-template-columns:repeat(5,1fr)}
+ .app{padding:8px}
+ button{padding:10px 7px;font-size:13px}
+}
+</style>
+</head>
+<body>
+<header>
+ <h1>🌈 Kids Drawing Studio</h1>
+ <p>Draw • Learn • Create • Have Fun!</p>
+</header>
+
+<main class="app">
+ <div class="tabs">
+  <button id="freeTab" class="active">🖍️ Free Draw</button>
+  <button id="learnTab">🐻 Learn to Draw</button>
+ </div>
+
+ <div class="toolbar">
+  <strong>🎨 Colors:</strong>
+  <div class="colors" id="colors"></div>
+ </div>
+
+ <div class="toolbar">
+  <strong>🖌️ Brush:</strong>
+  <input id="size" type="range" min="2" max="35" value="8">
+  <span id="sizeText">8</span>
+  <button id="eraser">🧽 Eraser</button>
+  <button id="pencil">✏️ Pencil</button>
+ </div>
+
+ <div class="workspace">
+  <canvas id="guide" width="1000" height="650"></canvas>
+  <canvas id="draw" width="1000" height="650"></canvas>
+ </div>
+
+ <div class="tools">
+  <button id="undo">↩️ Undo</button>
+  <button id="redo">↪️ Redo</button>
+  <button id="clear">🗑️ Clear</button>
+  <button id="save">💾 Save</button>
+ </div>
+
+ <div id="learnPanel" style="display:none">
+  <h3>🐣 Choose a picture to copy</h3>
+  <div class="samples" id="samples"></div>
+ </div>
+
+ <h3>⭐ Fun Stickers</h3>
+ <div class="stickers" id="stickers"></div>
+
+ <div class="tools">
+  <button id="sound">🔊 Sound ON</button>
+  <button id="newPage">📄 New Page</button>
+ </div>
+ <div id="message">✨ Let's create something beautiful!</div>
+</main>
+<footer>Made with ❤️ for little artists</footer>
+
+<script>
+const draw=document.getElementById('draw');
+const guide=document.getElementById('guide');
+const ctx=draw.getContext('2d');
+const g=guide.getContext('2d');
+
+let color='#ff4d6d', brush=8, erasing=false;
+let drawing=false, history=[], future=[];
+let soundOn=true, audio=null;
+let mode='free', currentSample=null;
+
+const palette=[
+ '#ff4d6d','#ff914d','#ffcf33','#a8df65',
+ '#42c99a','#39b9ed','#5475ed','#9564db',
+ '#e58bca','#ffb6c1','#795548','#222222',
+ '#ffffff','#aaaaaa','#00bcd4','#ff69b4',
+ '#8bc34a','#ffc107','#673ab7','#607d8b',
+ '#f4a261','#2a9d8f','#e76f51','#34495e'
+];
+
+const pictures=[
+ ['🐱','Cat'],['🐶','Dog'],['🏠','House'],
+ ['🌸','Flower'],['🌳','Tree'],['🐟','Fish'],
+ ['🦋','Butterfly'],['🍎','Apple'],
+ ['🚗','Car'],['☀️','Sun']
+];
+
+const stickerList=[
+ '⭐','❤️','🌈','🌸','🦋',
+ '🐱','🐶','🐻','🐰','🐸',
+ '🍎','🍓','🍉','🌻','🌙',
+ '☀️','☁️','🎈','🚗','🦄'
+];
+
+function beep(freq=500){
+ if(!soundOn)return;
+ try{
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==='suspended')audio.resume();
+  let o=audio.createOscillator(),v=audio.createGain();
+  o.frequency.value=freq;o.type='sine';
+  v.gain.setValueAtTime(.08,audio.currentTime);
+  v.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.15);
+  o.connect(v);v.connect(audio.destination);
+  o.start();o.stop(audio.currentTime+.16);
+ }catch(e){}
+}
+function say(msg){
+ document.getElementById('message').textContent=msg;
+}
+
+palette.forEach(c=>{
+ let b=document.createElement('button');
+ b.className='swatch'+(c===color?' active':'');
+ b.style.background=c;
+ b.onclick=()=>{
+  color=c;erasing=false;
+  document.querySelectorAll('.swatch').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  say('🎨 Beautiful color!');
+  beep(650);
+ };
+ document.getElementById('colors').appendChild(b);
+});
+
+document.getElementById('size').oninput=e=>{
+ brush=+e.target.value;
+ document.getElementById('sizeText').textContent=brush;
+};
+
+function snapshot(){
+ history.push(ctx.getImageData(0,0,draw.width,draw.height));
+ if(history.length>40)history.shift();
+ future=[];
+}
+function undo(){
+ if(history.length<2)return;
+ future.push(history.pop());
+ ctx.putImageData(history[history.length-1],0,0);
+ beep(350);
+}
+function redo(){
+ if(!future.length)return;
+ let state=future.pop();
+ history.push(state);ctx.putImageData(state,0,0);
+ beep(600);
+}
+function clearDrawing(){
+ snapshot();
+ ctx.clearRect(0,0,1000,650);
+ say('🧼 Clean canvas! Start again!');
+ beep(400);
+}
+document.getElementById('undo').onclick=undo;
+document.getElementById('redo').onclick=redo;
+document.getElementById('clear').onclick=clearDrawing;
+document.getElementById('eraser').onclick=()=>{
+ erasing=true;say('🧽 Eraser selected');
+ beep(300);
+};
+document.getElementById('pencil').onclick=()=>{
+ erasing=false;say('✏️ Pencil selected');
+ beep(600);
+};
+
+function position(e){
+ let r=draw.getBoundingClientRect();
+ return {
+  x:(e.clientX-r.left)*1000/r.width,
+  y:(e.clientY-r.top)*650/r.height
+ };
+}
+draw.addEventListener('pointerdown',e=>{
+ e.preventDefault();
+ draw.setPointerCapture(e.pointerId);
+ snapshot();
+ drawing=true;
+ let p=position(e);
+ ctx.beginPath();ctx.moveTo(p.x,p.y);
+ ctx.lineCap='round';ctx.lineJoin='round';
+ ctx.lineWidth=brush;
+ ctx.strokeStyle=erasing?'#ffffff':color;
+ ctx.globalCompositeOperation='source-over';
+ ctx.lineTo(p.x+.1,p.y+.1);ctx.stroke();
+ beep(700);
+});
+draw.addEventListener('pointermove',e=>{
+ if(!drawing)return;
+ e.preventDefault();
+ let p=position(e);
+ ctx.lineWidth=brush;
+ ctx.strokeStyle=erasing?'#ffffff':color;
+ ctx.lineTo(p.x,p.y);ctx.stroke();
+});
+function endDraw(){drawing=false;ctx.beginPath();}
+draw.addEventListener('pointerup',endDraw);
+draw.addEventListener('pointercancel',endDraw);
+
+function clearGuide(){
+ g.clearRect(0,0,1000,650);
+}
+function drawSample(index){
+ currentSample=index;
+ clearGuide();
+ let emoji=pictures[index][0];
+ g.save();
+ g.textAlign='center';g.textBaseline='middle';
+ g.font='300px Arial';
+ g.globalAlpha=.28;
+ g.fillStyle='#777';
+ g.fillText(emoji,500,320);
+ g.restore();
+ say('👀 Look at the picture and draw it!');
+ beep(700);
+}
+pictures.forEach((p,i)=>{
+ let b=document.createElement('button');
+ b.className='sample';
+ b.innerHTML=p[0]+'<small>'+p[1]+'</small>';
+ b.onclick=()=>drawSample(i);
+ document.getElementById('samples').appendChild(b);
+});
+
+function setMode(m){
+ mode=m;
+ document.getElementById('freeTab').classList.toggle('active',m==='free');
+ document.getElementById('learnTab').classList.toggle('active',m==='learn');
+ document.getElementById('learnPanel').style.display=m==='learn'?'block':'none';
+ if(m==='free'){
+  clearGuide();say('🖍️ Draw anything you like!');
+ }else{
+  if(currentSample===null)drawSample(0);
+ }
+ beep(500);
+}
+document.getElementById('freeTab').onclick=()=>setMode('free');
+document.getElementById('learnTab').onclick=()=>setMode('learn');
+
+stickerList.forEach(s=>{
+ let b=document.createElement('button');
+ b.className='sticker';b.textContent=s;
+ b.onclick=()=>{
+  snapshot();
+  ctx.save();
+  ctx.font='85px Arial';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.fillText(s,500,325);
+  ctx.restore();
+  say('✨ Sticker added!');
+  beep(850);
+  sparkle();
+ };
+ document.getElementById('stickers').appendChild(b);
+});
+
+function sparkle(){
+ let particles=[];
+ for(let i=0;i<16;i++){
+  particles.push({
+   x:Math.random()*draw.clientWidth,
+   y:Math.random()*draw.clientHeight,
+   s:Math.random()*7+3
+  });
+ }
+ let overlay=document.createElement('div');
+ overlay.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:5;overflow:hidden';
+ document.querySelector('.workspace').appendChild(overlay);
+ particles.forEach(p=>{
+  let el=document.createElement('span');
+  el.textContent='✨';
+  el.style.cssText=`position:absolute;left:${p.x}px;top:${p.y}px;font-size:${p.s+8}px;animation:pop .8s ease-out forwards`;
+  overlay.appendChild(el);
+ });
+ setTimeout(()=>overlay.remove(),900);
+}
+
+document.getElementById('save').onclick=()=>{
+ let out=document.createElement('canvas');
+ out.width=1000;out.height=650;
+ let c=out.getContext('2d');
+ c.fillStyle='white';c.fillRect(0,0,1000,650);
+ if(mode==='learn')c.drawImage(guide,0,0);
+ c.drawImage(draw,0,0);
+ let a=document.createElement('a');
+ a.download='My-Artwork-'+Date.now()+'.png';
+ a.href=out.toDataURL('image/png');
+ a.click();
+ say('💖 Your artwork is saved!');
+ beep(900);sparkle();
+};
+
+document.getElementById('newPage').onclick=()=>{
+ ctx.clearRect(0,0,1000,650);
+ clearGuide();history=[];future=[];
+ history.push(ctx.getImageData(0,0,1000,650));
+ currentSample=null;
+ say('📄 A new blank page!');
+ beep(500);
+};
+
+document.getElementById('sound').onclick=()=>{
+ soundOn=!soundOn;
+ document.getElementById('sound').textContent=soundOn?'🔊 Sound ON':'🔇 Sound OFF';
+ if(soundOn)beep(600);
+};
+
+history.push(ctx.getImageData(0,0,1000,650));
+</script>
+<style>
+@keyframes pop{
+ 0%{transform:scale(0) rotate(0deg);opacity:1}
+ 100%{transform:scale(1.8) rotate(100deg);opacity:0}
+}
+</style>
+</body>
+</html>
